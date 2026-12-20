@@ -1167,16 +1167,16 @@ subroutine multimode_decoder(ss,id2,params,nfsample)
                  call my_ft8%decode(ft8_decoded,id2,params%nQSOProgress,           &
                       params%nfqso,params%nftx,newdat,params%nutc,params%nfa,      &
                       params%nfb,41,params%ndepth,params%emedelay,ncontest,        &
-                      logical(params%nagain),logical(params%lft8apon),la8hyb,      &
-                      logical(params%lapcqonly),params%napwid,mycall,hiscall,      &
-                      hisgrid,params%ndiskdat)
+                      logical(params%nagain),logical(params%lft8apon),              &
+                      logical(params%ldx_mode),la8hyb,logical(params%lapcqonly),    &
+                      params%napwid,mycall,hiscall,hisgrid,params%ndiskdat)
               endif
               call my_ft8%decode(ft8_decoded,id2,params%nQSOProgress,params%nfqso, &
                    params%nftx,newdat,params%nutc,params%nfa,params%nfb,           &
                    min(params%nzhsym,49),params%ndepth,params%emedelay,ncontest,   &
-                   logical(params%nagain),logical(params%lft8apon),la8hyb,         &
-                   logical(params%lapcqonly),params%napwid,mycall,hiscall,hisgrid, &
-                   params%ndiskdat)
+                   logical(params%nagain),logical(params%lft8apon),                 &
+                   logical(params%ldx_mode),la8hyb,logical(params%lapcqonly),       &
+                   params%napwid,mycall,hiscall,hisgrid,params%ndiskdat)
               call timer('hybrid8 ',1)
               lhybrid8=.false.
               nmtdec=0
