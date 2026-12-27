@@ -30,20 +30,31 @@ jobs:
     permissions:
       contents: read  # for checkout
       actions: write  # for cache and upload-artifact
-    name: Build Linux x86_64 (${{ matrix.distro }})
-    runs-on: ubuntu-latest
+    name: Build Linux ${{ matrix.arch }} (${{ matrix.distro }})
+    runs-on: ${{ matrix.runs_on }}
     strategy:
       matrix:
         include:
           - container: 'ubuntu:24.04'
             distro: 'ubuntu-24.04'
+            runs_on: 'ubuntu-latest'
+            arch: 'x86_64'
             deb_name: 'wsjtz-${{ inputs.version }}-linux-ubuntu24.04-amd64.deb'
           - container: 'ubuntu:26.04'
             distro: 'ubuntu-26.04'
+            runs_on: 'ubuntu-latest'
+            arch: 'x86_64'
             deb_name: 'wsjtz-${{ inputs.version }}-linux-ubuntu26.04-amd64.deb'
           - container: 'debian:trixie'
             distro: 'debian-trixie'
+            runs_on: 'ubuntu-latest'
+            arch: 'x86_64'
             deb_name: 'wsjtz-${{ inputs.version }}-linux-debian-trixie-amd64.deb'
+          - container: 'ubuntu:24.04'
+            distro: 'ubuntu-24.04-arm64'
+            runs_on: 'ubuntu-24.04-arm'
+            arch: 'aarch64'
+            deb_name: 'wsjtz-${{ inputs.version }}-linux-ubuntu24.04-arm64.deb'
     container:
       image: ${{ matrix.container }}
     steps:
@@ -72,7 +83,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: hamlib-prefix
-          key: hamlib-linux-x86_64-${{ inputs.hamlib_branch }}-${{ hashFiles('.github/workflows/build-linux.yml') }}
+          key: hamlib-linux-${{ matrix.arch }}-${{ matrix.distro }}-${{ inputs.hamlib_branch }}-${{ hashFiles('.github/workflows/build-linux.yml') }}
 
       - name: Build Hamlib from source
         if: steps.hamlib-cache.outputs.cache-hit != 'true'
@@ -115,6 +126,9 @@ jobs:
         run: |
           file wsjtx-build/jt9
           file wsjtx-build/jt9 | grep -q "ELF 64-bit"
+          if [ "${{ matrix.arch }}" = "aarch64" ]; then
+            file wsjtx-build/jt9 | grep -qE "ARM aarch64|AArch64"
+          fi
 
       - name: Package .deb
         run: |
@@ -152,8 +166,20 @@ jobs:
     permissions:
       contents: read
       actions: write
-    name: Build AppImage (ubuntu-26.04)
-    runs-on: ubuntu-26.04
+    name: Build AppImage (${{ matrix.distro }}-${{ matrix.arch }})
+    runs-on: ${{ matrix.runs_on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runs_on: 'ubuntu-22.04'
+            distro: 'ubuntu-22.04'
+            arch: 'x86_64'
+            linuxdeploy_arch: 'x86_64'
+          - runs_on: 'ubuntu-22.04-arm'
+            distro: 'ubuntu-22.04'
+            arch: 'aarch64'
+            linuxdeploy_arch: 'aarch64'
     steps:
       - uses: actions/checkout@v4
 
@@ -180,7 +206,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: hamlib-prefix
-          key: hamlib-linux-x86_64-${{ inputs.hamlib_branch }}-${{ hashFiles('.github/workflows/build-linux.yml') }}
+          key: hamlib-linux-${{ matrix.arch }}-${{ matrix.distro }}-${{ inputs.hamlib_branch }}-${{ hashFiles('.github/workflows/build-linux.yml') }}
 
       - name: Build Hamlib from source
         if: steps.hamlib-cache.outputs.cache-hit != 'true'
@@ -215,10 +241,10 @@ jobs:
         run: |
           mkdir -p linuxdeploy-tools
           cd linuxdeploy-tools
-          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-          chmod +x linuxdeploy-x86_64.AppImage
-          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
-          chmod +x linuxdeploy-plugin-qt-x86_64.AppImage
+          wget -q "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-${{ matrix.linuxdeploy_arch }}.AppImage"
+          chmod +x "linuxdeploy-${{ matrix.linuxdeploy_arch }}.AppImage"
+          wget -q "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-${{ matrix.linuxdeploy_arch }}.AppImage"
+          chmod +x "linuxdeploy-plugin-qt-${{ matrix.linuxdeploy_arch }}.AppImage"
           ls -lh
 
       - name: Create AppImage
@@ -266,23 +292,50 @@ jobs:
           export PATH="$(pwd)/AppDir:$(pwd)/AppDir/usr/bin:${PATH}:${GITHUB_WORKSPACE}/linuxdeploy-tools"
           
           # Run linuxdeploy with the executable
-          linuxdeploy-x86_64.AppImage \
+          "linuxdeploy-${{ matrix.linuxdeploy_arch }}.AppImage" \
             --appdir AppDir \
             --plugin qt \
             --executable AppDir/wsjtx-bin \
             --output appimage
           
-          mv WSJT*.AppImage "wsjtz-${{ inputs.version }}-linux-x86_64.AppImage" || \
-          ls -lh *.AppImage && mv *.AppImage "wsjtz-${{ inputs.version }}-linux-x86_64.AppImage"
+          mv WSJT*.AppImage "wsjtz-${{ inputs.version }}-linux-${{ matrix.arch }}.AppImage" || \
+          ls -lh *.AppImage && mv *.AppImage "wsjtz-${{ inputs.version }}-linux-${{ matrix.arch }}.AppImage"
 
       - name: Verify AppImage
         run: |
-          ls -lh wsjtz-${{ inputs.version }}-linux-x86_64.AppImage
-          file wsjtz-${{ inputs.version }}-linux-x86_64.AppImage
+          appimage="wsjtz-${{ inputs.version }}-linux-${{ matrix.arch }}.AppImage"
+          ls -lh "$appimage"
+          file "$appimage"
+          chmod +x "$appimage"
+          "./$appimage" --appimage-extract
+          file "$(find squashfs-root -type f -name wsjtx | head -1)"
+
+          max_glibc=$(
+            find squashfs-root -type f -exec sh -c '
+              for file do
+                if readelf -l "$file" >/dev/null 2>&1; then
+                  readelf --version-info "$file" 2>/dev/null |
+                    sed -n "s/.*GLIBC_\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p"
+                fi
+              done
+            ' sh {} + |
+              sort -Vu |
+              tail -1
+          )
+          echo "Maximum bundled GLIBC requirement: ${max_glibc:-none}"
+          if [ -n "$max_glibc" ]; then
+            newest_major="${max_glibc%%.*}"
+            newest_minor="${max_glibc#*.}"
+            if [ "$newest_major" -gt 2 ] || { [ "$newest_major" -eq 2 ] && [ "$newest_minor" -gt 35 ]; }; then
+              echo "::error::AppImage requires GLIBC $max_glibc, newer than Ubuntu 22.04 compatibility baseline GLIBC 2.35"
+              exit 1
+            fi
+          fi
+          rm -rf squashfs-root
 
       - name: Upload AppImage
         uses: actions/upload-artifact@v7
         with:
-          name: wsjtz-${{ inputs.version }}-linux-x86_64-appimage
-          path: wsjtz-${{ inputs.version }}-linux-x86_64.AppImage
+          name: wsjtz-${{ inputs.version }}-linux-${{ matrix.arch }}-appimage
+          path: wsjtz-${{ inputs.version }}-linux-${{ matrix.arch }}.AppImage
           retention-days: 30
